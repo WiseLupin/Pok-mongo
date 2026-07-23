@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>포켓몬고 아이템 효율 분석기</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen font-sans">
+    <div class="max-w-5xl mx-auto px-4 py-8">
+        <!-- 헤더 -->
+        <header class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-amber-400 flex items-center justify-center gap-2">
+                <i class="fa-solid fa-coins"></i> 포켓몬고 아이템 효율 계산기
+            </h1>
+            <p class="text-slate-400 mt-2">게임 내 상점과 웹스토어의 효율을 비교하고 개당 실제 원화 가격을 분석해보세요.</p>
+        </header>
+
+        <!-- 상점 구분 탭 (게임 내 상점 vs 웹스토어) -->
+        <div class="flex justify-center mb-6 bg-slate-800 p-1.5 rounded-xl max-w-md mx-auto border border-slate-700">
+            <button onclick="switchStore('in-game')" id="btn-store-ingame" class="flex-1 py-2.5 px-4 rounded-lg font-medium transition text-sm flex items-center justify-center gap-2 bg-indigo-600 text-white shadow">
+                <i class="fa-solid fa-gamepad"></i> 게임 내 상점
+            </button>
+            <button onclick="switchStore('web-store')" id="btn-store-web" class="flex-1 py-2.5 px-4 rounded-lg font-medium transition text-sm flex items-center justify-center gap-2 text-slate-300 hover:text-white">
+                <i class="fa-solid fa-globe"></i> 웹스토어
+            </button>
+        </div>
+
+        <!-- 하위 탭 네비게이션 (효율 분석 vs 데이터 관리) -->
+        <div class="flex justify-center mb-8 bg-slate-800/60 p-1 rounded-xl max-w-xs mx-auto border border-slate-700/60">
+            <button onclick="switchTab('calculator')" id="tab-calculator" class="flex-1 py-1.5 px-3 rounded-lg font-medium transition text-xs flex items-center justify-center gap-1.5 bg-amber-500 text-slate-950 shadow">
+                <i class="fa-solid fa-calculator"></i> 효율 분석
+            </button>
+            <button onclick="switchTab('manage')" id="tab-manage" class="flex-1 py-1.5 px-3 rounded-lg font-medium transition text-xs flex items-center justify-center gap-1.5 text-slate-300 hover:text-white">
+                <i class="fa-solid fa-gear"></i> 데이터 관리
+            </button>
+        </div>
+
+        <!-- 탭 1: 계산 및 비교 -->
+        <div id="content-calculator" class="space-y-6">
+            <!-- 코인 기준 선택 카드 -->
+            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-xl">
+                <h2 class="text-lg font-bold text-amber-400 mb-4 flex items-center gap-2">
+                    <i class="fa-solid fa-wallet"></i> 기준 코인 상품 선택 (<span id="store-title-badge" class="text-indigo-400">게임 내 상점</span>)
+                </h2>
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <select id="coin-package-select" onchange="onCoinPackageChange()" class="col-span-2 sm:col-span-3 bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-amber-500">
+                        <!-- JS에서 동적으로 채워짐 -->
+                    </select>
+                </div>
+                <div class="mt-4 grid grid-cols-2 gap-4 text-sm bg-slate-900/50 p-4 rounded-xl border border-slate-800">
+                    <div>
+                        <span class="text-slate-400 block">선택한 코인 (순수 획득량):</span>
+                        <span id="display-coins" class="text-lg font-bold text-amber-400">0 코인</span>
+                    </div>
+                    <div>
+                        <span class="text-slate-400 block">결제 금액:</span>
+                        <span id="display-krw" class="text-lg font-bold text-emerald-400">0 원</span>
+                    </div>
+                    <div class="col-span-2 pt-2 border-t border-slate-800 flex justify-between items-center">
+                        <span class="text-slate-400">1코인당 원화 가치:</span>
+                        <span id="display-coin-value" class="text-base font-semibold text-cyan-400">0.00 원 / 1코인</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 아이템 목록 및 효율 비교 -->
+            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-xl">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                    <h2 class="text-lg font-bold text-amber-400 flex items-center gap-2">
+                        <i class="fa-solid fa-boxes-stacked"></i> 상점 아이템 효율 비교
+                    </h2>
+                    <div class="flex items-center gap-2">
+                        <input type="text" id="search-input" placeholder="아이템 검색..." oninput="renderItems()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-amber-500">
+                        <select id="category-filter" onchange="renderItems()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-amber-500">
+                            <option value="all">전체 카테고리</option>
+                            <option value="도구">도구</option>
+                            <option value="업그레이드">업그레이드</option>
+                            <option value="기타">기타</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-700 text-slate-400 text-sm">
+                                <th class="py-3 px-4">아이템명</th>
+                                <th class="py-3 px-4">수량</th>
+                                <th class="py-3 px-4">가격 (코인 / 원화)</th>
+                                <th class="py-3 px-4">개당 가격 (코인 / 원화)</th>
+                                <th class="py-3 px-4">효율 평가</th>
+                            </tr>
+                        </thead>
+                        <tbody id="items-table-body" class="divide-y divide-slate-700/50 text-sm">
+                            <!-- 동적 생성 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 탭 2: 데이터 관리 -->
+        <div id="content-manage" class="space-y-6 hidden">
+            <!-- 코인 상품 관리 -->
+            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-xl">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-bold text-amber-400 flex items-center gap-2">
+                        <i class="fa-solid fa-coins"></i> 포켓코인 상품 관리 (<span id="manage-store-title" class="text-indigo-400">게임 내 상점</span>)
+                    </h2>
+                    <button onclick="openCoinModal()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-4 py-2 rounded-xl text-sm transition flex items-center gap-2">
+                        <i class="fa-solid fa-plus"></i> 코인 상품 추가
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead>
+                            <tr class="border-b border-slate-700 text-slate-400">
+                                <th class="py-2.5 px-3">상품명</th>
+                                <th class="py-2.5 px-3">지불 원화</th>
+                                <th class="py-2.5 px-3">순수 획득 코인</th>
+                                <th class="py-2.5 px-3 text-right">관리</th>
+                            </tr>
+                        </thead>
+                        <tbody id="coin-manage-table-body" class="divide-y divide-slate-700/50">
+                            <!-- 동적 생성 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 아이템 관리 -->
+            <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-xl">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-lg font-bold text-amber-400 flex items-center gap-2">
+                        <i class="fa-solid fa-gift"></i> 상점 아이템 관리
+                    </h2>
+                    <button onclick="openItemModal()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-4 py-2 rounded-xl text-sm transition flex items-center gap-2">
+                        <i class="fa-solid fa-plus"></i> 아이템 추가
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead>
+                            <tr class="border-b border-slate-700 text-slate-400">
+                                <th class="py-2.5 px-3">아이템명</th>
+                                <th class="py-2.5 px-3">카테고리</th>
+                                <th class="py-2.5 px-3">수량</th>
+                                <th class="py-2.5 px-3">가격 (코인)</th>
+                                <th class="py-2.5 px-3 text-right">관리</th>
+                            </tr>
+                        </thead>
+                        <tbody id="item-manage-table-body" class="divide-y divide-slate-700/50">
+                            <!-- 동적 생성 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 코인 모달 -->
+    <div id="coin-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center p-4 hidden z-50">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-md shadow-2xl">
+            <h3 id="coin-modal-title" class="text-lg font-bold text-amber-400 mb-4">코인 상품 추가</h3>
+            <form id="coin-form" onsubmit="saveCoinPackage(event)" class="space-y-4">
+                <input type="hidden" id="coin-id">
+                <div>
+                    <label class="block text-sm text-slate-400 mb-1">상품명</label>
+                    <input type="text" id="coin-name" required placeholder="예: 1,300 포켓코인" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-amber-500">
+                </div>
+                <div>
+                    <label class="block text-sm text-slate-400 mb-1">지불 가격 (원화)</label>
+                    <input type="number" id="coin-krw" required placeholder="11000" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-amber-500">
+                </div>
+                <div>
+                    <label class="block text-sm text-slate-400 mb-1">총 획득 코인 수 (웹스토어 보너스 포함)</label>
+                    <input type="number" id="coin-amount" required placeholder="1300" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-amber-500">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeCoinModal()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded-xl text-sm transition">취소</button>
+                    <button type="submit" class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-xl text-sm transition">저장</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 아이템 모달 -->
+    <div id="item-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center p-4 hidden z-50">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-md shadow-2xl">
+            <h3 id="item-modal-title" class="text-lg font-bold text-amber-400 mb-4">아이템 추가</h3>
+            <form id="item-form" onsubmit="saveItem(event)" class="space-y-4">
+                <input type="hidden" id="item-id">
+                <div>
+                    <label class="block text-sm text-slate-400 mb-1">아이템명</label>
+                    <input type="text" id="item-name" required placeholder="예: 리모트 레이드패스 박스" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-amber-500">
+                </div>
+                <div>
+                    <label class="block text-sm text-slate-400 mb-1">카테고리</label>
+                    <select id="item-category" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-amber-500">
+                        <option value="도구">도구</option>
+                        <option value="업그레이드">업그레이드</option>
+                        <option value="기타">기타</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm text-slate-400 mb-1">수량</label>
+                    <input type="number" id="item-quantity" required value="1" min="1" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-amber-500">
+                </div>
+                <div>
+                    <label class="block text-sm text-slate-400 mb-1">가격 (코인)</label>
+                    <input type="number" id="item-coins" required placeholder="195" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-amber-500">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeItemModal()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded-xl text-sm transition">취소</button>
+                    <button type="submit" class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-xl text-sm transition">저장</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 알림 모달 -->
+    <div id="alert-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center p-4 hidden z-50">
+        <div class="bg-slate-800 border border-slate-700 rounded-2xl p-6 w-full max-w-sm shadow-2xl text-center">
+            <p id="alert-message" class="text-white mb-6">메시지 내용</p>
+            <button onclick="closeAlert()" class="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-xl text-sm transition">확인</button>
+        </div>
+    </div>
+
+    <script>
+        // 현재 선택된 상점 종류 ('in-game' 또는 'web-store')
+        let currentStore = 'in-game';
+
+        // 게임 내 상점 기본 데이터
+        const defaultInGameCoins = [
+            { id: 'c1', name: '100 포켓코인', krw: 1100, coins: 100 },
+            { id: 'c2', name: '500 포켓코인', krw: 5500, coins: 500 },
+            { id: 'c3', name: '1,200 포켓코인', krw: 11000, coins: 1200 },
+            { id: 'c4', name: '2,500 포켓코인', krw: 22000, coins: 2500 },
+            { id: 'c5', name: '5,200 포켓코인', krw: 45000, coins: 5200 },
+            { id: 'c6', name: '14,500 포켓코인', krw: 111000, coins: 14500 }
+        ];
+
+        const defaultInGameItems = [
+            { id: 'i1', name: '200 링크차지', category: '도구', quantity: 200, coins: 100 },
+            { id: 'i2', name: '600 링크차지 (16% 할인)', category: '도구', quantity: 600, coins: 250 },
+            { id: 'i3', name: '리모트 레이드패스', category: '도구', quantity: 1, coins: 195 },
+            { id: 'i4', name: '리모트 레이드패스 X3 (10% 할인)', category: '도구', quantity: 3, coins: 525 },
+            { id: 'i5', name: '몬스터볼 X 20', category: '도구', quantity: 20, coins: 100 },
+            { id: 'i6', name: '몬스터볼 X 100 (8% 할인)', category: '도구', quantity: 100, coins: 460 },
+            { id: 'i7', name: '몬스터볼 X 200 (20% 할인)', category: '도구', quantity: 200, coins: 800 },
+            { id: 'i8', name: '프리미엄 배틀패스', category: '도구', quantity: 1, coins: 250 },
+            { id: 'i9', name: '프리미엄 배틀패스 X3 (16% 할인)', category: '도구', quantity: 3, coins: 250 },
+            { id: 'i10', name: '슈퍼 부화장치', category: '도구', quantity: 1, coins: 200 },
+            { id: 'i11', name: '행복의알', category: '도구', quantity: 1, coins: 80 },
+            { id: 'i12', name: '행복의알 X 8 (21% 할인)', category: '도구', quantity: 8, coins: 500 },
+            { id: 'i13', name: '맥스 파티클 팩 (800MP)', category: '도구', quantity: 800, coins: 150 },
+            { id: 'i14', name: '맥스 파티클 팩 X3 (2,400MP)', category: '도구', quantity: 2400, coins: 425 },
+            { id: 'i15', name: '부화장치', category: '도구', quantity: 1, coins: 150 },
+            { id: 'i16', name: '포핀', category: '도구', quantity: 1, coins: 100 },
+            { id: 'i17', name: '기력의덩어리 X 6', category: '도구', quantity: 6, coins: 180 },
+            { id: 'i18', name: '향로', category: '도구', quantity: 1, coins: 40 },
+            { id: 'i19', name: '향로 X 8 (21% 할인)', category: '도구', quantity: 8, coins: 250 },
+            { id: 'i20', name: '루어모듈', category: '도구', quantity: 1, coins: 100 },
+            { id: 'i21', name: '루어모듈 X 8 (15% 할인)', category: '도구', quantity: 8, coins: 680 },
+            { id: 'i22', name: '로켓레이더', category: '도구', quantity: 1, coins: 200 },
+            { id: 'i23', name: '풀회복약 X 10', category: '도구', quantity: 10, coins: 200 },
+            { id: 'i24', name: '별의조각', category: '도구', quantity: 1, coins: 100 },
+            { id: 'i25', name: '별의조각 X 8 (20% 할인)', category: '도구', quantity: 8, coins: 640 },
+            { id: 'i26', name: '다이버섯', category: '도구', quantity: 1, coins: 400 },
+            { id: 'i27', name: '다이버섯 X 3 (16% 할인)', category: '도구', quantity: 3, coins: 1000 },
+            { id: 'i28', name: '아이스 루어모듈', category: '도구', quantity: 1, coins: 180 },
+            { id: 'i29', name: '허브 루어모듈', category: '도구', quantity: 1, coins: 180 },
+            { id: 'i30', name: '마그네틱 루어모듈', category: '도구', quantity: 1, coins: 180 },
+            { id: 'i31', name: '레이니 루어모듈', category: '도구', quantity: 1, coins: 180 },
+            { id: 'i32', name: '가방 업그레이드', category: '업그레이드', quantity: 1, coins: 200 },
+            { id: 'i33', name: '포켓몬 박스 업그레이드', category: '업그레이드', quantity: 1, coins: 200 },
+            { id: 'i34', name: '엽서 페이지', category: '업그레이드', quantity: 1, coins: 100 },
+            { id: 'i35', name: '팀변경 메달리온', category: '업그레이드', quantity: 1, coins: 1000 }
+        ];
+
+        // 웹스토어 기본 데이터 (웹스토어 전용 보너스 코인 및 패키지 구조 반영)
+        const defaultWebCoins = [
+            { id: 'wc1', name: '110 포켓코인 (웹 10보너스)', krw: 1100, coins: 110 },
+            { id: 'wc2', name: '600 포켓코인 (웹 50보너스)', krw: 5500, coins: 600 },
+            { id: 'wc3', name: '1,300 포켓코인 (웹 100보너스)', krw: 11000, coins: 1300 },
+            { id: 'wc4', name: '2,700 포켓코인 (웹 200보너스)', krw: 22000, coins: 2700 },
+            { id: 'wc5', name: '5,600 포켓코인 (웹 400보너스)', krw: 45000, coins: 5600 },
+            { id: 'wc6', name: '15,500 포켓코인 (웹 1,000보너스)', krw: 111000, coins: 15500 }
+        ];
+
+        const defaultWebItems = [
+            { id: 'wi1', name: '600 링크차지 (웹스토어 단독)', category: '도구', quantity: 600, coins: 250 },
+            { id: 'wi2', name: '600 링크차지 + 3 리모트 레이드패스', category: '도구', quantity: 3, coins: 750 },
+            { id: 'wi3', name: '3 맥스 파티클 팩 + 3 리모트 레이드패스', category: '도구', quantity: 3, coins: 700 },
+            { id: 'wi4', name: '리모트 레이드패스 박스 (웹 한정)', category: '도구', quantity: 3, coins: 525 },
+            { id: 'wi5', name: '가방 업그레이드', category: '업그레이드', quantity: 1, coins: 200 },
+            { id: 'wi6', name: '포켓몬 박스 업그레이드', category: '업그레이드', quantity: 1, coins: 200 }
+        ];
+
+        // 로컬스토리지 로드
+        let inGameCoins = JSON.parse(localStorage.getItem('pokego_ingame_coins')) || defaultInGameCoins;
+        let inGameItems = JSON.parse(localStorage.getItem('pokego_ingame_items')) || defaultInGameItems;
+        let webCoins = JSON.parse(localStorage.getItem('pokego_web_coins')) || defaultWebCoins;
+        let webItems = JSON.parse(localStorage.getItem('pokego_web_items')) || defaultWebItems;
+
+        function saveData() {
+            localStorage.setItem('pokego_ingame_coins', JSON.stringify(inGameCoins));
+            localStorage.setItem('pokego_ingame_items', JSON.stringify(inGameItems));
+            localStorage.setItem('pokego_web_coins', JSON.stringify(webCoins));
+            localStorage.setItem('pokego_web_items', JSON.stringify(webItems));
+        }
+
+        // 상점 전환 (인게임 vs 웹스토어)
+        function switchStore(storeType) {
+            currentStore = storeType;
+            const isIngame = storeType === 'in-game';
+
+            document.getElementById('btn-store-ingame').className = isIngame
+                ? 'flex-1 py-2.5 px-4 rounded-lg font-medium transition text-sm flex items-center justify-center gap-2 bg-indigo-600 text-white shadow'
+                : 'flex-1 py-2.5 px-4 rounded-lg font-medium transition text-sm flex items-center justify-center gap-2 text-slate-300 hover:text-white';
+            document.getElementById('btn-store-web').className = !isIngame
+                ? 'flex-1 py-2.5 px-4 rounded-lg font-medium transition text-sm flex items-center justify-center gap-2 bg-indigo-600 text-white shadow'
+                : 'flex-1 py-2.5 px-4 rounded-lg font-medium transition text-sm flex items-center justify-center gap-2 text-slate-300 hover:text-white';
+
+            const storeNameText = isIngame ? '게임 내 상점' : '웹스토어';
+            document.getElementById('store-title-badge').textContent = storeNameText;
+            document.getElementById('manage-store-title').textContent = storeNameText;
+
+            initCalculator();
+            renderManageTables();
+        }
+
+        function switchTab(tabName) {
+            const isCalc = tabName === 'calculator';
+            document.getElementById('content-calculator').classList.toggle('hidden', !isCalc);
+            document.getElementById('content-manage').classList.toggle('hidden', isCalc);
+
+            document.getElementById('tab-calculator').className = isCalc 
+                ? 'flex-1 py-1.5 px-3 rounded-lg font-medium transition text-xs flex items-center justify-center gap-1.5 bg-amber-500 text-slate-950 shadow'
+                : 'flex-1 py-1.5 px-3 rounded-lg font-medium transition text-xs flex items-center justify-center gap-1.5 text-slate-300 hover:text-white';
+            document.getElementById('tab-manage').className = !isCalc 
+                ? 'flex-1 py-1.5 px-3 rounded-lg font-medium transition text-xs flex items-center justify-center gap-1.5 bg-amber-500 text-slate-950 shadow'
+                : 'flex-1 py-1.5 px-3 rounded-lg font-medium transition text-xs flex items-center justify-center gap-1.5 text-slate-300 hover:text-white';
+
+            if (isCalc) {
+                initCalculator();
+            } else {
+                renderManageTables();
+            }
+        }
+
+        function getActiveData() {
+            return {
+                coins: currentStore === 'in-game' ? inGameCoins : webCoins,
+                items: currentStore === 'in-game' ? inGameItems : webItems
+            };
+        }
+
+        function initCalculator() {
+            const data = getActiveData();
+            const select = document.getElementById('coin-package-select');
+            const currentSelected = select.value;
+            select.innerHTML = '';
+            
+            data.coins.forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c.id;
+                opt.textContent = `${c.name} - ${c.krw.toLocaleString()}원 (${c.coins}코인)`;
+                select.appendChild(opt);
+            });
+
+            if (currentSelected && data.coins.some(c => c.id === currentSelected)) {
+                select.value = currentSelected;
+            } else if (data.coins.length > 0) {
+                select.value = data.coins[0].id;
+            }
+            onCoinPackageChange();
+        }
+
+        let currentCoinValue = 0;
+
+        function onCoinPackageChange() {
+            const data = getActiveData();
+            const selectId = document.getElementById('coin-package-select').value;
+            const pkg = data.coins.find(c => c.id === selectId);
+            if (!pkg) return;
+
+            currentCoinValue = pkg.krw / pkg.coins;
+
+            document.getElementById('display-coins').textContent = `${pkg.coins.toLocaleString()} 코인`;
+            document.getElementById('display-krw').textContent = `${pkg.krw.toLocaleString()} 원`;
+            document.getElementById('display-coin-value').textContent = `${currentCoinValue.toFixed(2)} 원 / 1코인`;
+
+            renderItems();
+        }
+
+        function renderItems() {
+            const data = getActiveData();
+            const tbody = document.getElementById('items-table-body');
+            tbody.innerHTML = '';
+
+            const searchTerm = document.getElementById('search-input').value.toLowerCase();
+            const categoryFilter = document.getElementById('category-filter').value;
+
+            const filtered = data.items.filter(item => {
+                const matchSearch = item.name.toLowerCase().includes(searchTerm);
+                const matchCategory = categoryFilter === 'all' || item.category === categoryFilter;
+                return matchSearch && matchCategory;
+            });
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-6 text-center text-slate-500">검색 결과가 없습니다.</td></tr>`;
+                return;
+            }
+
+            const calculatedItems = filtered.map(item => {
+                const totalKrw = item.coins * currentCoinValue;
+                const pricePerUnitCoin = item.coins / item.quantity;
+                const pricePerUnitKrw = totalKrw / item.quantity;
+                return { ...item, totalKrw, pricePerUnitCoin, pricePerUnitKrw };
+            }).sort((a, b) => a.pricePerUnitKrw - b.pricePerUnitKrw);
+
+            calculatedItems.forEach((item, index) => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-700/30 transition';
+
+                let badgeColor = 'bg-slate-700 text-slate-300';
+                if (index === 0) badgeColor = 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30';
+                else if (index === 1) badgeColor = 'bg-cyan-500/20 text-cyan-400 border border-cyan-500/30';
+
+                tr.innerHTML = `
+                    <td class="py-3 px-4 font-medium text-white">${item.name}</td>
+                    <td class="py-3 px-4 text-slate-300">${item.quantity.toLocaleString()}개</td>
+                    <td class="py-3 px-4">
+                        <div class="text-amber-400 font-medium">${item.coins.toLocaleString()} 코인</div>
+                        <div class="text-xs text-emerald-400/80">₩ ${Math.round(item.totalKrw).toLocaleString()}</div>
+                    </td>
+                    <td class="py-3 px-4">
+                        <div class="text-amber-300/90 font-medium">${item.pricePerUnitCoin % 1 === 0 ? item.pricePerUnitCoin.toLocaleString() : item.pricePerUnitCoin.toFixed(1)} 코인</div>
+                        <div class="text-xs font-bold text-emerald-400">₩ ${Math.round(item.pricePerUnitKrw).toLocaleString()} <span class="text-slate-500 font-normal">(${item.pricePerUnitKrw.toFixed(1)}원)</span></div>
+                    </td>
+                    <td class="py-3 px-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold ${badgeColor}">${index === 0 ? '최고 가성비' : index === 1 ? '우수' : '일반'}</span></td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderManageTables() {
+            const data = getActiveData();
+
+            const coinTbody = document.getElementById('coin-manage-table-body');
+            coinTbody.innerHTML = '';
+            data.coins.forEach(c => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-700/30 transition';
+                tr.innerHTML = `
+                    <td class="py-2.5 px-3 font-medium text-white">${c.name}</td>
+                    <td class="py-2.5 px-3 text-slate-300">₩ ${c.krw.toLocaleString()}</td>
+                    <td class="py-2.5 px-3 text-amber-400">${c.coins.toLocaleString()} 코인</td>
+                    <td class="py-2.5 px-3 text-right">
+                        <button onclick="editCoin('${c.id}')" class="text-amber-400 hover:text-amber-300 mr-3"><i class="fa-solid fa-pen"></i></button>
+                        <button onclick="deleteCoin('${c.id}')" class="text-rose-400 hover:text-rose-300"><i class="fa-solid fa-trash"></i></button>
+                    </td>
+                `;
+                coinTbody.appendChild(tr);
+            });
+
+            const itemTbody = document.getElementById('item-manage-table-body');
+            itemTbody.innerHTML = '';
+            data.items.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-700/30 transition';
+                tr.innerHTML = `
+                    <td class="py-2.5 px-3 font-medium text-white">${item.name}</td>
+                    <td class="py-2.5 px-3 text-slate-400">${item.category}</td>
+                    <td class="py-2.5 px-3 text-slate-300">${item.quantity.toLocaleString()}개</td>
+                    <td class="py-2.5 px-3 text-amber-400">${item.coins.toLocaleString()} 코인</td>
+                    <td class="py-2.5 px-3 text-right">
+                        <button onclick="editItem('${item.id}')" class="text-amber-400 hover:text-amber-300 mr-3"><i class="fa-solid fa-pen"></i></button>
+                        <button onclick="deleteItem('${item.id}')" class="text-rose-400 hover:text-rose-300"><i class="fa-solid fa-trash"></i></button>
+                    </td>
+                `;
+                itemTbody.appendChild(tr);
+            });
+        }
+
+        function openCoinModal(id = null) {
+            document.getElementById('coin-modal').classList.remove('hidden');
+            if (id) {
+                document.getElementById('coin-modal-title').textContent = '코인 상품 수정';
+                const data = getActiveData();
+                const c = data.coins.find(x => x.id === id);
+                document.getElementById('coin-id').value = c.id;
+                document.getElementById('coin-name').value = c.name;
+                document.getElementById('coin-krw').value = c.krw;
+                document.getElementById('coin-amount').value = c.coins;
+            } else {
+                document.getElementById('coin-modal-title').textContent = '코인 상품 추가';
+                document.getElementById('coin-form').reset();
+                document.getElementById('coin-id').value = '';
+            }
+        }
+        function closeCoinModal() { document.getElementById('coin-modal').classList.add('hidden'); }
+        function saveCoinPackage(e) {
+            e.preventDefault();
+            const id = document.getElementById('coin-id').value;
+            const name = document.getElementById('coin-name').value;
+            const krw = Number(document.getElementById('coin-krw').value);
+            const coins = Number(document.getElementById('coin-amount').value);
+
+            let coinsRef = currentStore === 'in-game' ? inGameCoins : webCoins;
+
+            if (id) {
+                const idx = coinsRef.findIndex(c => c.id === id);
+                if (idx !== -1) coinsRef[idx] = { id, name, krw, coins };
+            } else {
+                const newId = 'c_' + Date.now();
+                coinsRef.push({ id: newId, name, krw, coins });
+            }
+            saveData();
+            closeCoinModal();
+            renderManageTables();
+        }
+        function editCoin(id) { openCoinModal(id); }
+        function deleteCoin(id) {
+            let coinsRef = currentStore === 'in-game' ? inGameCoins : webCoins;
+            if (coinsRef.length <= 1) { showAlert('최소 1개의 코인 상품은 유지되어야 합니다.'); return; }
+            if (currentStore === 'in-game') inGameCoins = coinsRef.filter(c => c.id !== id);
+            else webCoins = coinsRef.filter(c => c.id !== id);
+            saveData();
+            renderManageTables();
+        }
+
+        function openItemModal(id = null) {
+            document.getElementById('item-modal').classList.remove('hidden');
+            if (id) {
+                document.getElementById('item-modal-title').textContent = '아이템 수정';
+                const data = getActiveData();
+                const item = data.items.find(x => x.id === id);
+                document.getElementById('item-id').value = item.id;
+                document.getElementById('item-name').value = item.name;
+                document.getElementById('item-category').value = item.category;
+                document.getElementById('item-quantity').value = item.quantity;
+                document.getElementById('item-coins').value = item.coins;
+            } else {
+                document.getElementById('item-modal-title').textContent = '아이템 추가';
+                document.getElementById('item-form').reset();
+                document.getElementById('item-id').value = '';
+            }
+        }
+        function closeItemModal() { document.getElementById('item-modal').classList.add('hidden'); }
+        function saveItem(e) {
+            e.preventDefault();
+            const id = document.getElementById('item-id').value;
+            const name = document.getElementById('item-name').value;
+            const category = document.getElementById('item-category').value;
+            const quantity = Number(document.getElementById('item-quantity').value);
+            const coins = Number(document.getElementById('item-coins').value);
+
+            let itemsRef = currentStore === 'in-game' ? inGameItems : webItems;
+
+            if (id) {
+                const idx = itemsRef.findIndex(i => i.id === id);
+                if (idx !== -1) itemsRef[idx] = { id, name, category, quantity, coins };
+            } else {
+                const newId = 'i_' + Date.now();
+                itemsRef.push({ id: newId, name, category, quantity, coins });
+            }
+            saveData();
+            closeItemModal();
+            renderManageTables();
+        }
+        function editItem(id) { openItemModal(id); }
+        function deleteItem(id) {
+            let itemsRef = currentStore === 'in-game' ? inGameItems : webItems;
+            if (currentStore === 'in-game') inGameItems = itemsRef.filter(i => i.id !== id);
+            else webItems = itemsRef.filter(i => i.id !== id);
+            saveData();
+            renderManageTables();
+        }
+
+        function showAlert(msg) {
+            document.getElementById('alert-message').textContent = msg;
+            document.getElementById('alert-modal').classList.remove('hidden');
+        }
+        function closeAlert() { document.getElementById('alert-modal').classList.add('hidden'); }
+
+        window.onload = function() {
+            initCalculator();
+        };
+    </script>
+</body>
+</html>
